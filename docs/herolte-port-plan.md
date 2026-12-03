@@ -304,7 +304,11 @@ Language and crate rule — write this into `AGENTS.md` as well, not just here:
 - No Python in anything that ships or runs on the device; Python stays a dev-script language.
 - Keep every licence and credit entry for imported crates and reused patches.
 
-#### P1c — register the repo on the tracker (only after P1b is pushed)
+#### P1c — register the repo on the tracker (run 2026-12-03; kept as the record)
+
+**Run on 2026-12-03 from commit `e889e0d`.** The tracker's GitHub-backed login answered 503
+(its server-side quota), so these writes were staged in `TRACKER_QUEUE.md` (gitignored) and sent
+with `cli.mjs flush` once login worked.
 
 ```sh
 export TRACKER_URL=https://hackios.appaiproxy.com
@@ -327,19 +331,20 @@ node ~/.local/share/iosonand/cli.mjs repo-lineage <you>/ios-a5xelte \
   --base dipa-studio/ios-sweet --relation derived-from
 ```
 
-The `s7` phone page currently has **no maintainer and one fork with an empty branch**, so this
-claim makes you the phone's maintainer and fills in the branch. Then mark the plan's first areas
-`in-progress` with the pushed plan as the source (only after it is public):
+The `s7` page had **no maintainer and one fork with an empty branch** before this; the claim makes
+this fork the page's repo, with branch `herolte`. Then add an `in-progress` row only for the areas
+the page lacks, each citing the pushed plan:
 
 ```sh
-node ~/.local/share/iosonand/cli.mjs status-set s7 boot in-progress \
-  --detail "fork of wardevsa/ios-a5xelte@herolte; baseline reproduction planned, not yet run on this phone (2026-12-03)" \
-  --source https://github.com/<you>/ios-a5xelte/blob/herolte/docs/herolte-port-plan.md
+node ~/.local/share/iosonand/cli.mjs status-set s7 gles in-progress \
+  --detail "fork of wardevsa/ios-a5xelte@herolte: upstream draws the iPhone X iOS 16.7.16 UI through Mesa Panfrost; planned baseline, not yet run on this phone (2026-12-03)" \
+  --source <the plan's URL at the pushed commit>
 ```
 
-Same for `touch`, `wifi`, `audio`, `gpu`, `gles`, `video-encode` — each `in-progress`, each citing
-the plan, never `works` until your own boot log exists. Do **not** call `gpu-set` (no fps measured)
-and do not touch rows a maintainer set by hand (there are none on `s7` today).
+`metal` and `video-encode` get the same treatment. Do **not** rewrite the rows the page already has
+(`boot`, `touch`, `wifi`, `audio`, `gpu`, …): those are upstream claims with their own sources, and
+replacing `works` with your own `in-progress` would weaken them. Do **not** call `gpu-set` until you
+have measured fps on your phone.
 
 ### P2 — Reproduce the baseline on your phone
 
