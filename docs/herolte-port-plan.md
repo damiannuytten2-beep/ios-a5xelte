@@ -313,23 +313,24 @@ not list this repo yet.
 
 ```sh
 export TRACKER_URL=https://hackios.appaiproxy.com
+R=damiannuytten2-beep/ios-a5xelte
 node ~/.local/share/iosonand/cli.mjs login
-node ~/.local/share/iosonand/cli.mjs repo-add <you>/ios-a5xelte --device s7 --branch herolte \
-  --best-result "iOS 16.7.16 on SM-G930F: home screen, GLES (Panfrost), Wi-Fi, BT, audio, front camera (baseline inherited; not yet re-run on this phone)"
-node ~/.local/share/iosonand/cli.mjs repo-lineage <you>/ios-a5xelte \
-  --base wardevsa/ios-a5xelte --relation fork-of
-node ~/.local/share/iosonand/cli.mjs repo-lineage <you>/ios-a5xelte \
-  --base egemengunel/ios-a5xelte --relation uses --note "BT, front camera, GPU IRQ (patch 0342)"
-node ~/.local/share/iosonand/cli.mjs repo-lineage <you>/ios-a5xelte \
-  --base Scion-Project/scion-kernel --relation uses --note "Metal AIR->NIR over Panfrost, display timing"
-node ~/.local/share/iosonand/cli.mjs repo-lineage <you>/ios-a5xelte \
-  --base orhunnx/ios-a5xelte --relation derived-from --note "A5 2016 ancestor (MIT); 4 KiB pages, non-LSE A53, GICv2"
-node ~/.local/share/iosonand/cli.mjs repo-lineage <you>/ios-a5xelte \
-  --base zoltansepsi2021-afk/ios-s7edge --relation uses --note "haptics, thermal, keyboard (same base)"
-node ~/.local/share/iosonand/cli.mjs repo-lineage <you>/ios-a5xelte \
-  --base malthiscode/ios-b1lte --relation uses --note "Panfrost Metal fixes (BSD-2-Clause)"
-node ~/.local/share/iosonand/cli.mjs repo-lineage <you>/ios-a5xelte \
-  --base dipa-studio/ios-sweet --relation derived-from
+node ~/.local/share/iosonand/cli.mjs repo-add $R --device s7 --branch herolte \
+  --best-result "No run on this phone yet; base is wardevsa/ios-a5xelte@herolte"
+node ~/.local/share/iosonand/cli.mjs repo-lineage $R --base wardevsa/ios-a5xelte \
+  --relation fork-of --note "the herolte tree this fork is taken from"
+node ~/.local/share/iosonand/cli.mjs repo-lineage $R --base orhunnx/ios-a5xelte \
+  --relation derived-from --note "A5 2016 ancestor (MIT): 4 KiB pages, non-LSE A53, GICv2, Samsung loader"
+node ~/.local/share/iosonand/cli.mjs repo-lineage $R --base dipa-studio/ios-sweet \
+  --relation derived-from --note "ios-sweet line: UFS root, HFS+ and root-tweak scripts"
+node ~/.local/share/iosonand/cli.mjs repo-lineage $R --base egemengunel/ios-a5xelte \
+  --relation uses --note "BT, front camera, GPU IRQ (patch 0342)"
+node ~/.local/share/iosonand/cli.mjs repo-lineage $R --base zoltansepsi2021-afk/ios-s7edge \
+  --relation uses --note "haptics, thermal, keyboard (same base)"
+node ~/.local/share/iosonand/cli.mjs repo-lineage $R --base malthiscode/ios-b1lte \
+  --relation uses --note "Panfrost Metal fixes (BSD-2-Clause)"
+node ~/.local/share/iosonand/cli.mjs repo-lineage $R --base Scion-Project/scion-kernel \
+  --relation uses --note "Metal AIR->NIR over Panfrost, display timing"
 ```
 
 The `s7` page had **no maintainer and one fork with an empty branch** before this; the claim makes
@@ -339,7 +340,7 @@ the page lacks, each citing the pushed plan:
 ```sh
 node ~/.local/share/iosonand/cli.mjs status-set s7 gles in-progress \
   --detail "fork of wardevsa/ios-a5xelte@herolte: upstream draws the iPhone X iOS 16.7.16 UI through Mesa Panfrost; planned baseline, not yet run on this phone (2026-12-03)" \
-  --source <the plan's URL at the pushed commit>
+  --source https://github.com/damiannuytten2-beep/ios-a5xelte/blob/e889e0d484aeddd7674c93c3351f957ce84892f1/docs/herolte-port-plan.md
 ```
 
 `metal` and `video-encode` get the same treatment. Do **not** rewrite the rows the page already has
