@@ -306,9 +306,10 @@ Language and crate rule — write this into `AGENTS.md` as well, not just here:
 
 #### P1c — register the repo on the tracker (run 2026-12-03; kept as the record)
 
-**Run on 2026-12-03 from commit `e889e0d`.** The tracker's GitHub-backed login answered 503
-(its server-side quota), so these writes were staged in `TRACKER_QUEUE.md` (gitignored) and sent
-with `cli.mjs flush` once login worked.
+**Run on 2026-12-03 from commit `e889e0d`.** The tracker's GitHub-backed login answered 503 (its
+server-side quota), so these writes were staged in `TRACKER_QUEUE.md` (gitignored) and are sent with
+`cli.mjs flush` once login works — **still pending as of 2026-12-03T04:00Z**, so the `s7` page does
+not list this repo yet.
 
 ```sh
 export TRACKER_URL=https://hackios.appaiproxy.com

@@ -44,6 +44,10 @@ https://hackios.appaiproxy.com/SKILL.md):
 - Always ask, and show the exact file and caption, before any image or video upload.
 - Only claim what a log, capture or pushed doc shows; unproven stays `unknown`; no personal data,
   no vendor files, no keys in git.
+- Registration: the claim and its lineage are recorded in `docs/herolte-port-plan.md` P1c.
+  `TRACKER_QUEUE.md` (gitignored) holds writes that have not reached the tracker yet, and
+  `cli.mjs flush` sends them; let one process own that file — stop a running retry loop before
+  flushing by hand, or the two can drop or duplicate a line.
 
 ## Language and crate rule
 
