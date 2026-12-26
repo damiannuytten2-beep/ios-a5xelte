@@ -76,6 +76,9 @@ https://hackios.appaiproxy.com/SKILL.md). It is already claimed: the fork (id 77
 - Rust first: import a crate (crates.io, or `akshaynexus/OneiOS` at rev
   `fc833875d06e0a200917fc0f9a73d9e91617626e`) before writing anything new; add new tools as `s7tool`
   subcommands, not as new scripts.
+- `tools/s7tool` is the Rust helper. `s7tool build-loader` builds `shim/herolte` from PowerShell
+  with the Arm GNU Toolchain in `%LOCALAPPDATA%\iOSOnAnd\arm-gnu-toolchain` (no `sh`, `awk` or
+  `python3` needed); outputs `shim/herolte/out/probe.Image` and `xnu_boot.Image`.
 - C/C++ only where Rust cannot go: XNU, IOKit's C++ interfaces, patches to existing C/C++ (Mesa, the
   shim, the Metal plug-in), vendor ABIs.
 - No Python in anything that ships or runs on the device; Python stays a dev-script language.

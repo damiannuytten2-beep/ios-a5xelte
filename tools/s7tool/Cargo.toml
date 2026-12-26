@@ -1,0 +1,8 @@
+[package]
+name = "s7tool"
+version = "0.1.0"
+edition = "2021"
+description = "Galaxy S7 (herolte) port helper tool"
+publish = false
+
+[dependencies]

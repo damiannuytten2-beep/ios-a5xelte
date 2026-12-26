@@ -67,6 +67,21 @@ python3 tools/mkadt_herolte.py herolte.adt --bank2 --bank2-mb 2048 --iphone8
 python3 tools/herolte-adt-ram-banks.py herolte.adt herolte-3g.adt
 ```
 
+On Windows 11 (no WSL), use the Rust helper `s7tool` with the Arm GNU
+Toolchain Windows build. It runs the compiler, linker and checks directly
+from PowerShell, without `sh`, `awk` or `python3`:
+
+```powershell
+cargo build --release --manifest-path tools\s7tool\Cargo.toml
+.\tools\s7tool\target\release\s7tool.exe build-loader `
+  --cross "$env:LOCALAPPDATA\iOSOnAnd\arm-gnu-toolchain\bin\aarch64-none-elf-"
+```
+
+It writes the same `shim\herolte\out\probe.Image` and `xnu_boot.Image`.
+Download the Arm GNU Toolchain `aarch64-none-elf` Windows zip from
+<https://gitlab.arm.com/tooling/gnu-toolchains-for-arm> and extract it to
+`%LOCALAPPDATA%\iOSOnAnd\arm-gnu-toolchain`.
+
 The boot arguments in daily use (they must stay under 608 characters):
 
 ```sh
