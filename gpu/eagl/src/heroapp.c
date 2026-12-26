@@ -220,8 +220,8 @@ __attribute__((used)) static const struct {
 /*
  * The poster snapshot format (PUIImageOnDiskFormat in PosterUIFoundation): its default must be PNG, not HEIC/ASTC, so
  * writer and reader agree in PosterBoard, SpringBoard, Settings and the poster extensions (as ios-hyper's
- * inject_snapformat.c, after iDroid). It is changed only where the methods have the expected types; otherwise it is
- * left alone and said so.
+ * inject_snapformat.c, after iDroid). +defaultFormat is changed to +png only where both methods have the expected
+ * types; otherwise it is left alone and said so.
  */
 static bool
 types_are(Method m, const char *want)
@@ -251,14 +251,6 @@ png_instead(id self, SEL command)
    return png_original(self, sel_registerName("png"));
 }
 
-static id
-png_type_identifier(id self, SEL command)
-{
-   (void)self;
-   (void)command;
-   return (id)CFSTR("public.png");
-}
-
 static void
 install_poster_png_format(void)
 {
@@ -281,11 +273,6 @@ install_poster_png_format(void)
    if (m != NULL && png != NULL && types_are(m, "@@:") && types_are(png, "@@:")) {
       png_original = (id (*)(id, SEL))method_getImplementation(png);
       method_setImplementation(m, (IMP)png_instead);
-      replaced++;
-   }
-   m = class_getInstanceMethod(cls, sel_registerName("typeIdentifier"));
-   if (m != NULL && types_are(m, "@@:")) {
-      method_setImplementation(m, (IMP)png_type_identifier);
       replaced++;
    }
    herodrm_log("%s: poster snapshot format as PNG: %u method(s) replaced%s", name, replaced,

@@ -29,11 +29,43 @@ jobs:
       - uses: actions/checkout@v4
       - name: Deps
         run: |
-          brew install meson ninja bison pkg-config || true
+          RUNNER="${{ inputs.runner || 'macos-15-intel' }}"
+          if [ "$RUNNER" = "macos-26-intel" ]; then
+            # Homebrew has no macOS 26 Intel bottles for these tools and compiles them from source for a long time.
+            # ninja, pkg-config, cmake, python3 are preinstalled on the image; meson comes from the venv below and
+            # only bison and flex are built here (pinned, into RUNNER_TEMP).
+            for tool in ninja cmake python3 curl make m4 tar; do
+              command -v "$tool" || { echo "missing preinstalled $tool"; exit 1; }
+            done
+            mkdir -p "$RUNNER_TEMP/tools/bin"
+            if ! command -v pkg-config >/dev/null; then
+              PKGCONF=$(command -v pkgconf) || { echo "missing preinstalled pkg-config/pkgconf"; exit 1; }
+              ln -sf "$PKGCONF" "$RUNNER_TEMP/tools/bin/pkg-config"
+            fi
+            (
+              cd "$RUNNER_TEMP"
+              curl -fsSL -o bison.tar.xz https://ftp.gnu.org/gnu/bison/bison-3.8.2.tar.xz
+              tar xf bison.tar.xz
+              cd bison-3.8.2
+              ./configure --prefix="$RUNNER_TEMP/tools" --disable-nls CFLAGS="-O2" >/dev/null
+              make -j4 >/dev/null
+              make install >/dev/null
+              cd "$RUNNER_TEMP"
+              curl -fsSL -o flex.tar.gz https://github.com/westes/flex/releases/download/v2.6.4/flex-2.6.4.tar.gz
+              tar xf flex.tar.gz
+              cd flex-2.6.4
+              ./configure --prefix="$RUNNER_TEMP/tools" --disable-nls --disable-shared CFLAGS="-O2" >/dev/null
+              make -j4 >/dev/null
+              make install >/dev/null
+            )
+            echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+          else
+            brew install meson ninja bison pkg-config || true
+            echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
+          fi
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install -q mako pyyaml packaging setuptools meson
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
-          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
       - name: Build
         run: |
           set -o pipefail

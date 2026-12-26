@@ -36,11 +36,11 @@ Verified on the host on 2026-12-26:
   private backups and the rules for future writes.
 
 **Unverified code fixes waiting for a phone test (2026-12-26):** the tree now
-contains fixes for the black Today view / App Library blurs (source-over
+contains code changes for the black Today view / App Library blurs (source-over
 vibrancy formula in `gpu/hakios-gl/src/eagl.c`; larger variable-blur chain table)
 and for the black wallpaper-gallery thumbnails (HEIC writes become PNG in
-`libheroapp`; poster snapshot format as PNG; fresh PosterBoard gallery cache;
-stale `SnapshotCache.cachedb` folders moved aside once by `hero-run`). They are
+`libheroapp`; poster snapshot default format as PNG; fresh PosterBoard gallery
+cache; stale `SnapshotCache.cachedb` entries moved aside once by `hero-run`). They are
 host-only until a build and a device run; see `HEROLTE_PROGRESS.md` (2026-12-26)
 for the evidence and sources. Rear camera and deep sleep are still not
 implemented.

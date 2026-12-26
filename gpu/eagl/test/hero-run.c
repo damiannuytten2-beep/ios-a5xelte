@@ -997,21 +997,23 @@ move_snapshot_caches(const char *dir, unsigned depth, unsigned *failed)
       char path[1024], aside[1100];
       if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0)
          continue;
-      if (snprintf(path, sizeof(path), "%s/%s", dir, e->d_name) >= (int)sizeof(path) || lstat(path, &st) != 0 ||
-          !S_ISDIR(st.st_mode))
+      if (snprintf(path, sizeof(path), "%s/%s", dir, e->d_name) >= (int)sizeof(path) || lstat(path, &st) != 0)
          continue;
       if (strcmp(e->d_name, SNAPSHOT_CACHE) != 0) {
-         moved += move_snapshot_caches(path, depth + 1, failed);
+         if (S_ISDIR(st.st_mode))
+            moved += move_snapshot_caches(path, depth + 1, failed);
          continue;
       }
       int ok = 0;
-      for (unsigned n = 1; n < 10 && !ok; n++) {
+      for (unsigned n = 1; n < 10; n++) {
          if (n == 1)
             snprintf(aside, sizeof(aside), "%s%s", path, SNAPSHOT_SUFFIX);
          else
             snprintf(aside, sizeof(aside), "%s%s.%u", path, SNAPSHOT_SUFFIX, n);
-         if (access(aside, F_OK) != 0 && rename(path, aside) == 0)
-            ok = 1;
+         if (access(aside, F_OK) == 0)
+            continue;
+         ok = rename(path, aside) == 0;
+         break;
       }
       if (ok)
          moved++;
@@ -1055,7 +1057,10 @@ move_poster_snapshot_caches_once(void)
    herodrm_log("hero-run: poster snapshot caches moved aside: %u moved, %u failed (in %u stores)", moved, failed, bases);
    if (moved > 0)
       herodrm_log("hero-run: PosterBoard stopped for new tiles: %d", kill_by_name("PosterBoard", SIGKILL));
-   close(open(marker, O_WRONLY | O_CREAT, 0644));
+   if (bases > 0 && failed == 0)
+      close(open(marker, O_WRONLY | O_CREAT, 0644));
+   else
+      herodrm_log("hero-run: poster snapshot caches: no store yet or a move failed; tried again next boot");
 }
 
 /* MobileGestalt's CacheExtra: the key is base64(MD5("MGCopyAnswer" + name)) cut to 22 characters (as the Note FE bot) */

@@ -25,7 +25,7 @@ with the RAM banks, patches 0326-0329). Not working: modem, rear camera,
 sensors, deep sleep, Metal (the Today view and App Library blurs are black),
 vibration from iOS (the motor itself works), the wallpaper gallery's
 thumbnails. Start iOS from TWRP, not by rebooting iOS: otherwise the touch
-panel has no power. Code fixes for the Today/App Library blur and the wallpaper
+panel has no power. Code changes for the Today/App Library blur and the wallpaper
 gallery thumbnails were written on 2026-12-26 (see `HEROLTE_PROGRESS.md`) and
 are not yet tested on a phone.
 

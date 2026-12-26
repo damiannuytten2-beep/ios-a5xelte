@@ -135,7 +135,7 @@ camera, stock iOS 16 wallpaper, Control Center blur.
 
 Not working: **Metal** (Today view / App Library blurs are black), modem, rear camera, sensors,
 deep sleep, haptics from iOS, wallpaper-gallery thumbnails, Siri voices. Touch needs a TWRP boot.
-Code fixes for the Today/App Library blur and the wallpaper-gallery thumbnails
+Code changes for the Today/App Library blur and the wallpaper-gallery thumbnails
 were written on 2026-12-26 (`HEROLTE_PROGRESS.md`) and are not yet tested on a phone.
 `video-encode` has no implementation, which is exactly why widget snapshots stay white (§6).
 No frame rate has been recorded for this phone on the tracker; the S7 edge reports 15–31 fps and
