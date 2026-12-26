@@ -54,7 +54,7 @@ The login token is saved per tracker URL in `~/.config/iosonand/tokens.json` (mo
 
 Claiming a repo and adding a phone:
 
-- **Your GitHub login is `OWNER`:** approved at once; you maintain the repo and its phone(s).
+- **Your GitHub login is `OWNER`:** approved at once. You maintain the repo and its own reports.
 - **`OWNER` is a GitHub organization you belong to** (public member or contributor): `repo-claim` prints a verification code. Never commit it to the main branch: put it alone in `.iosonand-verify` on a throwaway `iosonand-verify` branch (`git switch --orphan iosonand-verify`, commit, `git push origin iosonand-verify`, `git switch -`), run `repo-verify <claim id>`, then delete the branch (`git push origin --delete iosonand-verify && git branch -D iosonand-verify`). 422 = file missing or wrong; the claim lasts 24 h.
 - **Someone else's repo you have commits in:** pending claim a maintainer of it (or an admin) approves; a maintainer can also add you with `repo-maintainer-add OWNER/REPO --github LOGIN`.
 - **Another person's repo with no commits, or no GitHub account linked:** 403.
@@ -63,16 +63,26 @@ Claiming a repo and adding a phone:
 - **Phone the tracker does not list yet:** look it up with `catalog "<name or codename>"` (Google Play's device list), then `repo-add OWNER/REPO --new-device "Phone name" --model <codename> --soc "<chip>"` (your own repo only; prints the new slug).
 - **Without a repo:** `claim-add SLUG --note "..."` (an admin approves it).
 
+## Select your repo
+
+Read `device-get SLUG` to check the main repo and linked repos. Pass `--repo OWNER/REPO`
+on each report read and write for this port, including queued commands, history,
+summary, features, GPU and Apple services. Omitting it targets the current main.
+Keep phone hardware changes separate. A linked repo’s maintainers can edit its own
+results. If the main repo has no listed maintainers, the user can ask for admin review
+with `takeover-request SLUG OWNER/REPO --note "build and test evidence"`. Check
+`takeover-list --device SLUG` for the decision.
+
 ## The commands
 
 ```sh
 # Statuses, history and areas
 $CLI areas                                            # valid area slugs and scope
-$CLI status-get --device SLUG [--os ios|macos|tvos|all]
+$CLI status-get --device SLUG --repo OWNER/REPO [--os ios|macos|tvos|all]
 $CLI history SLUG                                     # each change: before, after, who, when
-$CLI status-set SLUG AREA works|in-progress|broken|unknown \
+$CLI status-set SLUG AREA works|in-progress|broken|unknown --repo OWNER/REPO \
     --detail "..." --source URL [--os ios|macos|tvos] [--version "iOS 27.2.1"]
-$CLI status-get --device SLUG --area AREA             # read back after writing
+$CLI status-get --device SLUG --repo OWNER/REPO --area AREA             # read back after writing
 
 # Notable features (uncommon hardware or things outside the checklist)
 $CLI features SLUG                                    # list notable features and their IDs
@@ -82,14 +92,20 @@ $CLI feature-set SLUG ID --state in-progress --detail "..." --source URL
 
 # GPU acceleration and known GPU issues
 $CLI gpu-get SLUG                                     # GPU, open driver, accel record and issues
-$CLI gpu-set SLUG --method native-metal|metal-vulkan|metal-gl|gles|virtio-gpu|cpu|other \
-    --stack "A -> B -> C" --fps 40-58 --fps-note "where and when measured" \
+$CLI gpu-set SLUG --method native-metal|metal-vulkan|metal-gl|gles|virtio-gpu|cpu|other|unknown \
+    --stack "<observed components>" [--fps N --fps-note "where and when measured"] \
     [--repos OWNER/REPO] --detail "..." --source URL [--version V]
 $CLI gpu-issue-add SLUG "symptom" \
     --kind white-widgets|black-ui|gpu-fault|out-of-memory|artifacts|slow|crash|other \
     --state open|workaround|fixed --cause "..." [--fix "..."] --source URL
 $CLI gpu-issue-set SLUG ID --state fixed --fix "..."
 $CLI gpu-issues [SLUG] [--kind K] [--state S] [--q "words"]   # search across phones (no login)
+
+# Apple services and Apple ID auth / verification
+$CLI apple-get SLUG                                   # Apple services & auth/verification record
+$CLI apple-set SLUG --auth on-device|one-off-script|mac-required|server-helper|signed-out-only|none|other|unknown \
+    [--signed-out "App Store browsing, Weather, Apple Music browsing"] [--signed-in "..."] \
+    [--limitations "..."] [--detail "..."] --source URL [--version V]
 
 # References and porting records (no login needed)
 $CLI references --chip "SM7325"                       # ports on the same chip
@@ -102,7 +118,9 @@ $CLI catalog "<phone name or codename>"               # Google Play's Android de
 
 # Repo facts, progress updates, proof uploads and Reddit posts
 $CLI fork-sync --repo OWNER/REPO [--device SLUG] --best-result "boots to lock screen"
-$CLI repo-lineage OWNER/REPO --base OWNER/BASE --relation fork-of|derived-from|ported-from|uses --note "..."
+$CLI repo-lineage OWNER/REPO --base OWNER/BASE --relation fork-of|derived-from|ported-from|uses [--category kernel|boot|gpu|drivers|app|tools|reference] --note "..."
+# Or set categorized dependencies in one call instead of adding dependency repos directly to a phone:
+$CLI repo-lineage OWNER/REPO --kernel OWNER/KERNEL --boot OWNER/BOOT --gpu OWNER/METAL --drivers OWNER/DRV --app OWNER/APP --tools OWNER/TOOL
 $CLI repo-support OWNER/REPO OTHER_SLUG --support claimed --note "..."
 $CLI update SLUG --text "PROJECT vX.Y.Z: ... (https://github.com/OWNER/REPO/releases/tag/...)"
     # text-only progress or release update on the phone's page (per `posts` pref)
@@ -119,6 +137,42 @@ $CLI post-add --title "..." --link "https://www.reddit.com/r/hackios/..." [--not
 ```
 
 States: `works | broken | in-progress | unknown`. The CLI rejects unknown states and area slugs before sending. `return-to-oneui`, `ipc` and `kernel-mem` apply only to OneiOS-based ports: for any other phone the server answers 400 `area not applicable`. `--os ios` (the default) covers iPadOS too; use `--os macos` or `--os tvos` for those systems.
+
+## Locked Samsung phones
+
+For recent Galaxy devices with no OEM unlocking and a locked bootloader, recommend hosted
+OneiOS first when temporary root or existing root works on the exact firmware. Check the
+model, SoC, `devices.json` and `docs/forks.md`. To add support, fork `akshaynexus/OneiOS`
+and follow the [hosted port guide](https://hackios.appaiproxy.com/docs/agents#locked-samsung-phones).
+A new profile or passing host tests alone cannot verify a phone boot.
+
+## Check the GPU backend
+
+Read the [GPU driver guide](https://hackios.appaiproxy.com/docs/gpu-drivers) and `gpu-get SLUG`.
+Match the GPU revision, board, OS build and boot path. On Adreno 740 (SM8550), mainline
+`UniXNU/NativeMetal` plus `UniXNU/Adreno740` runs direct Metal (`native-metal`) without
+metal2vulkan or Turnip. Legacy `UniXNU/AdrenoMetal` translates through Vulkan (`metal-vulkan`).
+Verify the loaded plugin, completed GPU work and rendered output on this build. A Linux driver
+reference, plugin name or framebuffer alone cannot establish Metal. Track `gpu`, `metal` and
+`gles` separately. Leave unproven results unknown and include FPS only with a measured scene.
+
+## Choosing Rust libraries
+
+When researching a port, use the [Rust crate guide](https://hackios.appaiproxy.com/docs/rust-crates)
+to match each task to a Cargo package and public API. Call those APIs directly in port code.
+If an existing command covers the whole task, document it. Do not create a CLI that wraps
+`op10tool` or `oneios-tool`. Tracker updates still use `cli.mjs`.
+
+## Fill repo and device info properly
+
+When setting up or syncing a port on a phone, fill the phone's fields and organize its dependencies cleanly instead of attaching every dependency repo directly to the phone:
+
+1. **Device metadata:** Check `status-get --device SLUG` and fill missing `model`, `soc`, `gpu`, `ios_version` (or `macos_version`/`tvos_version`), `best_result`, and `notes` via `device-set` (or `repo-add --new-device`).
+2. **Port repo only on the phone:** Attach only the phone's actual port repo(s) to the phone with `repo-add` / `repo-support`. Do **not** add kernel trees, `metal2vulkan`, GPU driver libraries, bootloaders, or helper tools as separate `repo-support` entries on the phone.
+3. **Categorized dependencies via `repo-lineage`:** Record what the port repo uses under `repo-lineage` so the UI groups them cleanly by layer (`Kernel`, `Boot & Loader`, `GPU & Metal`, `Drivers`, `App & Image`, `Tools`, `References`):
+   - Set the true parent with `--base OWNER/BASE --relation fork-of` (or `derived-from`) and `--base-project <family>` (`OneiOS`, `UniXNU`, `HackiOS`, `ios-sweet`, etc.).
+   - Set categorized dependencies in one call with `--kernel`, `--boot`, `--gpu`, `--drivers`, `--app`, `--tools`, `--reference` (comma-separated `OWNER/REPO` lists), or one at a time with `--base OWNER/DEP --relation uses --category <cat> --note "<role>" --source <URL>`.
+4. **Best result, GPU and Apple services:** Keep `fork-sync --repo OWNER/REPO --branch B --best-result "..."` current, record `gpu-set` whenever GPU rendering or FPS is measured, and record `apple-set` plus the separate `apple-services` (signed-out browsing: App Store, Weather, Apple Music catalog) and `apple-account` (signed-in Apple Account, App Store downloads, Apple Music playback) areas — never mark `apple-account` as `works` when only signed-out browsing works, and state clearly whether Apple ID auth runs `on-device`, needs a `one-off-script`, `mac-required`, `server-helper`, or is `signed-out-only`.
 
 ## When to update, and what
 
@@ -139,7 +193,7 @@ A bad one: `"Works great now!"` (no phone model, no build, no date, no evidence)
 ## When the tracker is unreachable, and errors
 
 ```sh
-$CLI queue status-set SLUG AREA STATE --detail "..." --source URL
+$CLI queue status-set SLUG AREA STATE --repo OWNER/REPO --detail "..." --source URL
 $CLI flush                                            # later; sends in order, keeps failed lines
 ```
 

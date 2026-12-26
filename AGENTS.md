@@ -1,7 +1,17 @@
-# Working on the HEROLTE port (Galaxy S7 SM-G930F, Exynos 8890)
+# Working on the HEROLTE port (Galaxy S7, Exynos 8890)
 
-- Read `HEROLTE_PROGRESS.md` and `docs/herolte-bringup.md` first; record new device evidence in the former. The A5XELTE files below are the reference implementation this port adapts.
-- XNU trials may write only BOOT (`/dev/block/platform/155a0000.ufs/by-name/BOOT`). Keep the stock BOOT and a TWRP backup of EFS (IMEI) off the phone; never write EFS, RECOVERY or the bootloader partitions. Confirm every other partition write with the user first.
+Read `HEROLTE_PROGRESS.md` and `docs/herolte-bringup.md` first; record new device evidence in the former. The A5XELTE files below are the reference implementation this port adapts.
+
+## Active phone: SM-G930W8 (heroltebmc), 2026-12-26
+
+- Phone: Samsung Galaxy S7 **SM-G930W8**, codename `heroltebmc` (Canada/BMC; bootloader `G930W8VLS4CRH1`; Exynos 8890; Mali-T880 MP12; 4 GB RAM; 32 GB UFS; 1440x2560 SAMOLED; `sec_ts` touch; CS47L91 audio; BCM4359C0 Wi-Fi/BT; Shannon 335 modem). Root is available with `adb root` on the installed LineageOS 19.1-20250523-UNOFFICIAL-herolte (Android 12, userdebug). Bootloader unlock state is not readable from props; do not claim it until checked.
+- Working repo: `damiannuytten2-beep/ios-a5xelte`, branch `herolte` (fork of `wardevsa/ios-a5xelte@herolte`; upstream also has `herolte-ios18`, `herolte-ios26`, `herolte-ios27` experiments).
+- Baseline: iOS 16.7.16 (iPhone X userland, 20H392) on native XNU, GLES through the EAGL bridge + Mesa Panfrost. iOS 18 / 26 / 27 branches are experimental. Midgard has no Vulkan, so metal2vulkan is not possible; Metal needs the HeroMetal path (not working for SpringBoard yet).
+- Windows 11 native only: no WSL/WSL2, no Linux VM, no Docker. Use PowerShell; GitHub-hosted macOS runners do XNU/Mesa/iOS-root builds.
+- W8 partition layout differs from the SM-G930F notes: `/dev/block/by-name` has no `VENDOR`; `sda16` is `HIDDEN` and is all zeros. `/vendor` is `/system/vendor` on SYSTEM (`sda14`). Wi-Fi firmware blobs are in `/system/vendor/etc/wifi/` (`bcmdhd_*_c0_plus_blob`, `nvram.txt*`), Bluetooth HCD files in `/system/vendor/firmware/` (`bcm4359C0_semco.hcd`, `bcm4359C0_murata.hcd`). BOOT `sda5` (40 MiB), RECOVERY `sda6` (46 MiB), EFS `sda3` (20 MiB), RADIO `sda8` (42 MiB), PARAM `sda4` (8 MiB), PERSISTENT `sda11`, STEADY `sda12`, CPEFS `sdd1`, USERDATA `sda18` (~25.16 GiB).
+- Private read-only backups (2026-12-26): `%LOCALAPPDATA%\iOSOnAnd\backups\s7-sm-g930w8-2026-12-26` (BOOT, RECOVERY, EFS, RADIO, PARAM, PERSISTENT, STEADY, CPEFS, CP_DEBUG, HIDDEN, PERSDATA; each re-read and SHA-256 verified). They contain EFS/IMEI data: keep them off git, uploads and cloud sync.
+- Safety: XNU trials may write only BOOT (`/dev/block/platform/155a0000.ufs/by-name/BOOT`) after explicit user approval. Never write bootloader, EFS, RADIO, PARAM, PERSISTENT, STEADY, CPEFS or RECOVERY without explicit approval. USERDATA writes (iOS root, drop zone) erase Android data and need separate explicit approval and a verified backup. `HIDDEN` holds no vendor files on this phone.
+- Status on this phone (2026-12-26): read-only survey, backups, repo/tooling setup only. Nothing flashed, no port code run on W8. All tracker `works` rows for `s7` are SM-G930F/other sources, not W8 evidence.
 
 # Working on the A5XELTE fork
 
@@ -31,23 +41,35 @@
 This port's per-phone status is on the iOSOnAnd tracker
 (https://hackios.appaiproxy.com/device/s7), repo `damiannuytten2-beep/ios-a5xelte`, phone `s7`.
 Follow the `iosonand-tracker` skill (`.claude/skills/iosonand-tracker/SKILL.md`; latest at
-https://hackios.appaiproxy.com/SKILL.md):
-- CLI: `TRACKER_URL=https://hackios.appaiproxy.com node ~/.local/share/iosonand/cli.mjs`, kept
-  outside the repo; read it and check its sha256 before running it
-  (2026-12-03: 3a9e6fa328df28b0227c047de01ac5c833464cf934ee26a75d7c2c6d9326cbe4).
-- Ask once how tracker updates and release posts should go (auto / ask / off) and save the answer
-  in `~/.config/iosonand/agent-prefs.json` (never committed). Current answer: updates `auto`,
-  release posts `ask`.
-- After a boot: `status-get` first, then `status-set` with the phone model, build, date and the log
-  line, plus a public `--source`; `gpu-issue-add` / `gpu-issue-set` for GPU faults; `fork-sync` for
-  a new best result.
-- Always ask, and show the exact file and caption, before any image or video upload.
-- Only claim what a log, capture or pushed doc shows; unproven stays `unknown`; no personal data,
-  no vendor files, no keys in git.
-- Registration: the claim and its lineage are recorded in `docs/herolte-port-plan.md` P1c.
-  `TRACKER_QUEUE.md` (gitignored) holds writes that have not reached the tracker yet, and
-  `cli.mjs flush` sends them; let one process own that file — stop a running retry loop before
-  flushing by hand, or the two can drop or duplicate a line.
+https://hackios.appaiproxy.com/SKILL.md). It is already claimed: the fork (id 772) is linked to
+`s7`, and tracker login `damiannuytten2-beep` maintains device `s7` and this repo. Do not run
+`repo-add` again.
+- CLI (Windows path, outside the repo): `%LOCALAPPDATA%\iOSOnAnd\cli.mjs`. Set
+  `$env:TRACKER_URL = "https://hackios.appaiproxy.com"`. Read the CLI and verify its SHA-256 before
+  running it; when the server hash changes, re-download and diff before use.
+  2026-12-26 SHA-256: `31c9db7b1441c5c6b6651cff2be7130bbd19f928a5e889015c6da772eab0c789`
+  (replaces the 2026-12-03 copy `3a9e6fa3...`; the new CLI adds `--repo`, `device-get` and
+  takeover commands). Skill SHA-256 (2026-12-26):
+  `c8dbe566b5c2bcaeaed852efea7a41990985847cd623eb93780f7d46e9b825b0`.
+- Login uses the gist proof (`node "%LOCALAPPDATA%\iOSOnAnd\cli.mjs" login`, `gh` must be logged
+  in); the token stays outside the repo in `%USERPROFILE%\.config\iosonand\tokens.json`. Never
+  ask for or commit tokens.
+- Prefs (in `%USERPROFILE%\.config\iosonand\agent-prefs.json`, never committed), entry
+  `damiannuytten2-beep/ios-a5xelte s7`: updates `ask`, release/progress posts `ask` (2026-12-26).
+  Show the exact commands, detail text and source, and wait for a yes before every tracker write.
+  Images/videos always need a separate yes with the exact file and caption.
+- Use `--repo damiannuytten2-beep/ios-a5xelte` on status, feature, GPU, Apple-services, history and
+  device result commands so each read or write targets this fork (omitting it targets the main
+  repo `wardevsa/ios-a5xelte`). Read `status-get` / `device-get s7` before writing; ask before
+  changing a row set by a maintainer; only claim what a public pushed doc or log shows, with the
+  phone model, build and date, and a public `--source` (never a local path). Unproven stays
+  `unknown`; no personal data, vendor files or keys in git.
+- After a boot: `status-set` for each proved or broken area, `feature-add` / `feature-set` for
+  notable features, `gpu-set` / `gpu-issue-add` / `gpu-issue-set` for GPU measurements or faults,
+  and `fork-sync` for a new best result — all with user approval and after the evidence doc is
+  pushed.
+- If the tracker is unreachable, `queue ...` writes to the gitignored `TRACKER_QUEUE.md`; let one
+  process own it and send with `flush`.
 
 ## Language and crate rule
 
