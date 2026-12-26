@@ -63,7 +63,10 @@ of it may be uploaded publicly:
 
 Run the **mesa-ios** workflow (it runs on every push to `gpu/`) and download
 the `mesa-ios` artifact: Mesa's Panfrost for the Mali-T880, the EAGL bridge,
-the SpringBoard and app helpers, the audio plug-in and `hero-run`.
+the SpringBoard and app helpers, the audio plug-in and `hero-run`. If a
+`macos-15-intel` job waits without a runner, run the workflow by hand with
+`runner=macos-26-intel`; on that image the Deps step builds bison and flex from
+source.
 
 ## 4. Loader, device tree and BOOT image
 

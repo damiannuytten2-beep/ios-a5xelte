@@ -31,19 +31,25 @@ Verified on the host on 2026-12-26:
   `xnu_boot.Image` (12,304 bytes, SHA-256
   `1e42e6d3e1441dfb54d678b86720b1cb199271a813bac4c291c4d6bdb4b1ba69`). Not run on
   the phone.
+- **GPU userland build:** `mesa-ios` workflow run
+  [51982591339](https://github.com/damiannuytten2-beep/ios-a5xelte/actions/runs/51982591339)
+  (`workflow_dispatch` with `runner=macos-26-intel`) succeeded at commit
+  `0d3cfa0`. The artifact `mesa-ios` (6,928,821 bytes) contains `libhakiosgl.dylib`,
+  `libheroapp.dylib`, `hero-run`, `libheroeagl.dylib` and the rest; all 17
+  entries of its `SHA256SUMS` verified locally. Not run on the phone.
 - **W8 facts and evidence:** [HEROLTE_PROGRESS.md](HEROLTE_PROGRESS.md) and
   [AGENTS.md](AGENTS.md) record the read-only survey, the partition map, the
   private backups and the rules for future writes.
 
-**Unverified code fixes waiting for a phone test (2026-12-26):** the tree now
-contains code changes for the black Today view / App Library blurs (source-over
-vibrancy formula in `gpu/hakios-gl/src/eagl.c`; larger variable-blur chain table)
-and for the black wallpaper-gallery thumbnails (HEIC writes become PNG in
-`libheroapp`; poster snapshot default format as PNG; fresh PosterBoard gallery
-cache; stale `SnapshotCache.cachedb` entries moved aside once by `hero-run`). They are
-host-only until a build and a device run; see `HEROLTE_PROGRESS.md` (2026-12-26)
-for the evidence and sources. Rear camera and deep sleep are still not
-implemented.
+**Code changes waiting for a phone test (host build passed 2026-12-26):** the tree
+now contains code changes for the black Today view / App Library blurs
+(source-over vibrancy formula in `gpu/hakios-gl/src/eagl.c`; larger variable-blur
+chain table) and for the black wallpaper-gallery thumbnails (HEIC writes become
+PNG in `libheroapp`; poster snapshot default format as PNG; fresh PosterBoard
+gallery cache; stale `SnapshotCache.cachedb` entries moved aside once by
+`hero-run`). They compile in the `mesa-ios` run above but have not been run on a
+phone; see `HEROLTE_PROGRESS.md` (2026-12-26) for the evidence and sources. Rear
+camera and deep sleep are still not implemented.
 
 **SM-G930W8 layout differences:** there is no `VENDOR` partition. `BOOT` is
 `sda5`, `SYSTEM` is `sda14`, `HIDDEN` is `sda16` (ext4 with `/preload`, not
