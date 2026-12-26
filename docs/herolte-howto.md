@@ -1,12 +1,21 @@
-# Trying iOS 16 on the Galaxy S7 (SM-G930F)
+# Trying iOS 16 on the Galaxy S7 (SM-G930F / SM-G930W8)
 
 Experimental. This **erases USERDATA** (all Android data) and replaces the
-BOOT partition. You need a flat **SM-G930F (Exynos 8890)**, an unlocked
+BOOT partition. You need a flat **SM-G930F or SM-G930W8 (Exynos 8890)**, an unlocked
 bootloader (OEM unlock), **TWRP** and `adb` on a PC. Other S7 variants
 (G930FD, G935F edge, Snapdragon models) are untested and have different
 hardware.
 
-What works (November 2026): the iPhone X iOS 16.7.16 userland to the home
+**SM-G930W8 (heroltebmc) notes (read-only survey, 2026-12-26):** this fork's
+active target has no `VENDOR` partition. `/dev/block/by-name` has `BOOT`
+`sda5`, `SYSTEM` `sda14`, `HIDDEN` `sda16` (ext4 `/preload`, not vendor) and
+`USERDATA` `sda18`; `/vendor` is a symlink to `/system/vendor` on SYSTEM.
+Wi-Fi blobs are in `/system/vendor/etc/wifi/`, Bluetooth HCD files in
+`/system/vendor/firmware/`. Do not use the `VENDOR`/`sda16` commands below on
+a W8. Nothing has been flashed or booted on W8 yet; bootloader unlock and
+TWRP presence are unverified.
+
+What works on the upstream SM-G930F (November 2026; not yet verified on W8): the iPhone X iOS 16.7.16 userland to the home
 screen and apps, **GPU acceleration** (Mali-T880 through OpenGL ES, double
 buffered display scaled by the display's VGR0), all 8 cores with a thermal
 limit, touch, buttons, battery, **Wi-Fi (WPA2)**, **Bluetooth**, the **front
@@ -23,7 +32,7 @@ of it may be uploaded publicly:
 
 - the iOS root image and the Apple device tree come from Apple's public IPSW,
   built by you in a **private** repository (step 2);
-- the Wi-Fi firmware comes from **your own phone's** VENDOR partition (step 5);
+- the Wi-Fi firmware comes from **your own phone** (VENDOR on SM-G930F, `/system/vendor` on SM-G930W8; step 5);
 - the BOOT image keeps **your own phone's** Samsung header, ramdisk and DTBs.
 
 ## 1. Kernel (public, GitHub Actions)
@@ -127,7 +136,7 @@ The kernel copies a small package from the end of USERDATA into
 `/private/var/herolte/` on every boot (`tools/herolte-drop.py`). Gather it in
 a folder `drop/` from the `mesa-ios` artifact (`M/` below) and your phone.
 
-Wi-Fi firmware, from **your** phone's VENDOR partition (read only, in TWRP):
+Wi-Fi firmware, from **your** phone (read only, in TWRP). On SM-G930F it is in VENDOR (`sda16`):
 
 ```sh
 adb shell "mkdir -p /tmp/ven && mount -o ro /dev/block/sda16 /tmp/ven"
@@ -135,6 +144,11 @@ adb pull /tmp/ven/etc/wifi/bcmdhd_sta.bin_c0_plus_blob drop/wifi/fw.bin
 adb pull /tmp/ven/etc/wifi/bcmdhd_clm.blob            drop/wifi/clm.blob
 adb pull /tmp/ven/etc/wifi/nvram.txt_c0_plus          drop/wifi/nvram.txt
 adb shell umount /tmp/ven
+
+# SM-G930W8: no VENDOR; sda16 is HIDDEN. Mount SYSTEM read-only in TWRP and pull from /system/vendor.
+adb pull /system/vendor/etc/wifi/bcmdhd_sta.bin_c0_plus_blob drop/wifi/fw.bin
+adb pull /system/vendor/etc/wifi/bcmdhd_clm.blob            drop/wifi/clm.blob
+adb pull /system/vendor/etc/wifi/nvram.txt_c0_plus          drop/wifi/nvram.txt
 ```
 
 Your network: `drop/wifi/network.txt` with the network's name on the first
@@ -183,7 +197,7 @@ name.
 
 Unmount `/data` in TWRP (Mount menu) first. Check the partitions on your
 phone (`ls -l /dev/block/platform/155a0000.ufs/by-name/`): on the tested
-phone BOOT is `sda5` and USERDATA is `sda18`.
+phone (SM-G930F and SM-G930W8) BOOT is `sda5` and USERDATA is `sda18`; on W8 SYSTEM is `sda14` and there is no VENDOR. Verify the names again on your phone before any write.
 
 ```sh
 # iOS root into USERDATA (64 MiB chunks, each verified by SHA-256;
