@@ -31,7 +31,11 @@ of it may be uploaded publicly:
 1. Fork this repository and enable Actions.
 2. Push to the `herolte` branch, or run the **xnu** workflow by hand
    (`MACHINE_CONFIG` = `HEROLTE`, the default).
-3. Download the `xnu-kernel-macos-15-intel` artifact; it contains
+3. If the job is cancelled after 15 minutes without a runner (seen with
+   `macos-15-intel` on 2026-12-26), run it again with `runner` = `macos-26-intel`.
+   That image uses Xcode 26 and the workflow uses its preinstalled tools.
+4. Download the `xnu-kernel-macos-15-intel` or `xnu-kernel-macos-26-intel`
+   artifact; it contains
    `kernel.development.herolte`.
 
 ## 2. iOS root image (private repository)
