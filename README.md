@@ -57,8 +57,8 @@ the unmodified iPhone X iOS 16.7.16 userland reaching the home screen with GPU
 acceleration through OpenGL ES (Mesa Panfrost and the HakiOS EAGL bridge), panel
 VGR0 scaling, Wi-Fi (WPA2), Bluetooth, loudspeaker and front camera, with modem,
 rear camera, sensors, deep sleep, Face ID and Metal not working. Those are
-upstream claims from the SM-G930F, not measurements on the W8. The iOS 18, 26
-and 27 branches are experimental and unverified for this fork.
+upstream claims from the SM-G930F, not measurements on the W8. This fork has experimental `herolte-ios18` and `herolte-ios26` branches;
+upstream also has `herolte-ios27`. None is verified for this fork.
 
 Historical engineering notes are mostly in Spanish in
 [HEROLTE_PROGRESS.md](HEROLTE_PROGRESS.md); the SM-G930W8 section is in English.
@@ -83,8 +83,8 @@ to the S7. Their history remains in `A5XELTE_PROGRESS.md`, `NOTES.md`,
 those trees; only the S7 commands in `docs/herolte-howto.md` apply here.
 
 Credits: Mesa/Panfrost, [HakiOS](https://github.com/oosexgang/hackios-xnu-kernel)
-EAGL bridge (`gpu/hakios-gl`, see its NOTICE), Bergamota's EAGL shim (`gpu/eagl`,
-see its NOTICE), [ios-sweet](https://github.com/dipa-studio/ios-sweet),
+EAGL bridge (`gpu/hakios-gl`, see `gpu/hakios-gl/NOTICE.md`), Bergamota's EAGL
+shim (`gpu/eagl`, see `gpu/eagl/NOTICE.md`), [ios-sweet](https://github.com/dipa-studio/ios-sweet),
 [syncmodz/ios-s9](https://github.com/syncmodz/ios-s9), the LineageOS Exynos 8890
 kernel for hardware tables, and the Galaxy Note FE port
 ([egemengunel/ios-a5xelte](https://github.com/egemengunel/ios-a5xelte)) for

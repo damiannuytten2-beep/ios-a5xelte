@@ -1,7 +1,14 @@
 # iOS on the Galaxy S7 (`herolte`, SM-G930F): research, base choice and port plan
 
 Status: **plan only — nothing has been flashed, wiped or written to a phone.**
-Date: 2026-12-03. Target device as reported: Samsung Galaxy S7, bootloader already unlocked.
+Date: 2026-12-03. Target device as reported at planning time: Samsung Galaxy S7; bootloader unlock was reported then, but the actual SM-G930W8 unlock state is still **unknown** (check Download mode before any write).
+
+> **Superseded for the SM-G930W8 (2026-12-26):** the active phone is SM-G930W8 (`heroltebmc`), whose
+> unlock state is unverified and which has **no `VENDOR` partition** (`sda16` is `HIDDEN` preload;
+> firmware is in `/system/vendor` on SYSTEM `sda14`). For current status, commands and W8 differences
+> use `README.md`, `AGENTS.md`, `HEROLTE_PROGRESS.md` and `docs/herolte-howto.md`. The rest of this
+> file is the original 2026-12-03 plan, kept for history; lines mentioning VENDOR/`sda16` apply to
+> SM-G930F notes only.
 
 > Read this with `docs/herolte-howto.md` from the base repo open. That document is the
 > authoritative build/flash procedure; this one is the plan around it.
@@ -56,7 +63,7 @@ Sources: LineageOS `android_kernel_samsung_universal8890` (`exynos8890.dtsi`,
 | Touch | Samsung LSI **`sec_ts` @ I²C `0x48`** on HSI2C `0x14e10000`, 28×16 lines, 4095×4095, IRQ GPA1-0, firmware `tsp_sec/hero.bin`, rails `tsp_io`/`tsp_avdd` (the port names S2MPS16 LDO32/33; the DT also has an S2MPB02 3.3 V `TOUCH_VDD_3.3V` rail — confirm before changing). The S7 **edge** uses a different chip (`stm,fts_touch` @ `0x49`), so don't borrow its touch code | Works, but only if iOS is started from TWRP |
 | PMIC | S2MPS16 @ `0x66` on HSI2C `0x10550000` | — |
 | Buttons | Power GPA2-4, Vol− GPA0-4, Vol+ GPA0-3, Home GPA0-5; capacitive back/recent keys on a Cypress **CY8CMBR3145** over I²C-GPIO `0x20` | Works (keys not yet) |
-| Wi-Fi | Broadcom **BCM4359** over PCIe; firmware from the phone's own VENDOR partition | WPA2 + internet works |
+| Wi-Fi | Broadcom **BCM4359** over PCIe; firmware from the phone's own vendor files (`VENDOR` on SM-G930F; `/system/vendor` on SM-G930W8) | WPA2 + internet works (upstream SM-G930F, not verified on W8) |
 | Bluetooth | Same Semco BCM4359C0 module, in-kernel HCI | Scans/links devices |
 | Audio | **Cirrus Logic CS47L91** (Arizona) on Exynos I2S0, Samsung `lucky-arizona` machine driver, driven by an AudioServerPlugIn (`gpu/hakios-audio`, `heroaudio=3`). The Note FE uses the same codec, so its audio work is a donor | Loudspeaker works |
 | Video codec | Samsung **MFC**: H.264 and HEVC per Samsung's codec list; 4K30 capture. HEVC *encode* is the capability to measure on the phone, not a given | Not driven yet — see §6 |
@@ -85,7 +92,7 @@ Sources: LineageOS `android_kernel_samsung_universal8890` (`exynos8890.dtsi`,
 | --- | --- | --- | --- |
 | `wardevsa/ios-a5xelte` @ **`herolte`** | **S7 SM-G930F** | iOS 16.7.16 to the home screen: GPU (GLES/Panfrost), Wi-Fi, BT, sound, front camera, brightness, battery | **The base.** It carries 271 numbered kernel patches `0001`–`0345` in `xnu/patches/` (the herolte board target starts at `0200`; the series continues to `0345-herolte-v80emu.patch`), `shim/herolte/`, `tools/mkadt_herolte.py`, `tools/herolte-*`, `gpu/{eagl,mesa,metal,hakios-gl,hakios-audio,camera}`, 9 CI workflows |
 | same repo @ `herolte-ios26` | S7 | iOS 26.6.2 boots, CPU drawing, `backboardd` restarts, Control Center empty | The iOS 26 future path; no OpenGL there, so it needs Metal |
-| same repo @ `herolte-ios18` | S7 | **Conflicting:** the README (2026-11-15) says it does not boot; the tracker's `s7` best result says iOS 18.7.8 reached SpringBoard with no GPU. Treat as unverified | Experimental |
+| same repo @ `herolte-ios18` | S7 | **Conflicting:** the upstream README (2026-11-15) said it did not boot; the tracker's `s7` best result says iOS 18.7.8 reached SpringBoard with no GPU. Treat as unverified | Experimental |
 | `egemengunel/ios-a5xelte` @ `gracerlte` | Galaxy Note FE (same Exynos 8890) | iOS 16.7.16 with GPU, Wi-Fi, sound, BT scan, front camera | Donor for BT/camera/GPU IRQ (already merged as patch `0342`) |
 | `zoltansepsi2021-afk/ios-s7edge` @ `community-v6` | S7 edge (same SoC) — **a fork of the S7 tree** (`parent: wardevsa/ios-a5xelte`) | README: V5.2 baseline iOS 16.7.16, V6 a candidate with hardware validation pending. Tracker (2026-12-01): haptics, keyboard, thermal, GLES (15–31 fps), boot, Wi-Fi, audio, battery, gpu `works`; touch, stability, bluetooth, camera, metal `in-progress`; video-encode, face-id `broken`. Its `sensors` row says `works` but its own detail says "not verified", and the README defers motion sensors — so **sensors are unverified** | **Donor for haptics, thermal, keyboard** and its S7-edge display/touch fixes: same base, so the code applies with little translation |
 | `Floppikrob/ios-galaxy-s8` @ `main` | Galaxy S8 (SM-G950F, Exynos 8895, `dreamlte`) | iOS 16.7.16 to the **lock screen**, CPU-rendered, from the same S-Boot → BOOT-partition loader path; no GPU (its README: the Mali-G71 "cannot run iOS's Metal / AGX drivers, so hardware graphics is not realistic") | **Donor for P6**: its loader powers the touch rails through the PMIC (S8: S2MPS17 LDO34/35 over SPEEDY) and it keeps the ramoops + USERDATA log ring — the closest solved version of the S7's touch-power bug |
@@ -238,8 +245,8 @@ Phase labels run P0–P11; the document's own sections are §0–§10, so "§9" 
 4. **Back up before anything else** (TWRP, `adb pull`), by partition *name*, never a guessed number:
    `EFS` (without it there is no IMEI ever again), `BOOT`, `RECOVERY`, `modemst1`, `modemst2`, `fsg`,
    `fsc`, `persist`. Keep them off the repo and off any cloud folder. On the port's tested phone the
-   by-name links resolve to BOOT `sda5`, VENDOR `sda16`, USERDATA `sda18` — check yours first, do not
-   copy those numbers.
+   by-name links resolve to BOOT `sda5`, VENDOR `sda16`, USERDATA `sda18`; on SM-G930W8 there is no
+   VENDOR and `sda16` is `HIDDEN` (see `HEROLTE_PROGRESS.md`). Check yours first and do not copy these numbers.
 5. Verify what a reboot does: Download mode (Vol− + Home + Power) → heimdall `print-pit` to read the
    partition table, and TWRP → `adb devices` → `ls -l /dev/block/platform/155a0000.ufs/by-name/`.
 
@@ -450,8 +457,9 @@ recording anything as working.
 
 ### P9 — Wi-Fi, Bluetooth, audio
 
-All three work; the work is robustness and repeatability: firmware from the phone's own VENDOR
-(`sda16`), WPA2 join without a committed passphrase, and the audio lab workflow for the codec path.
+All three work on the upstream SM-G930F; the work is robustness and repeatability: firmware from
+the phone's own vendor files (`VENDOR`/`sda16` on SM-G930F, `/system/vendor` on SM-G930W8), WPA2 join
+without a committed passphrase, and the audio lab workflow for the codec path.
 Nothing here needs new drivers first.
 
 Risk: Wi-Fi firmware and the network passphrase are device- and person-specific — never commit them.
@@ -485,7 +493,7 @@ videos: **always ask first**, with the exact file and caption. Preferences live 
 6. **Thermals** — the port limits Mongoose to 728 MHz above 80 °C; a 2016 phone with a 3000 mAh
    battery will throttle. Expect the S7 edge's 15–31 fps class, not 60.
 7. **Legal** — Apple's IPSW, the ADT and the Wi-Fi firmware are never committed, never uploaded;
-   root builds happen in a private repo from your own IPSW and your own phone's VENDOR. The base
+   root builds happen in a private repo from your own IPSW and your own phone's vendor files (`VENDOR` on SM-G930F, `/system/vendor` on SM-G930W8). The base
    repo's own code has no LICENSE file, so ask before copying beyond the fork.
 8. **iOS 26 is not the target yet** — no OpenGL path there; treat `herolte-ios26` as research until
    Metal works.

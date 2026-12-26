@@ -145,10 +145,14 @@ adb pull /tmp/ven/etc/wifi/bcmdhd_clm.blob            drop/wifi/clm.blob
 adb pull /tmp/ven/etc/wifi/nvram.txt_c0_plus          drop/wifi/nvram.txt
 adb shell umount /tmp/ven
 
-# SM-G930W8: no VENDOR; sda16 is HIDDEN. Mount SYSTEM read-only in TWRP and pull from /system/vendor.
+# SM-G930W8 (not yet tested end-to-end): no VENDOR; sda16 is HIDDEN. Firmware is in /system/vendor on SYSTEM (sda14).
+# With rooted LineageOS (adb root works):
+adb root
 adb pull /system/vendor/etc/wifi/bcmdhd_sta.bin_c0_plus_blob drop/wifi/fw.bin
 adb pull /system/vendor/etc/wifi/bcmdhd_clm.blob            drop/wifi/clm.blob
 adb pull /system/vendor/etc/wifi/nvram.txt_c0_plus          drop/wifi/nvram.txt
+# In TWRP: mount SYSTEM read-only and pull from its system/vendor/etc/wifi/ (path may be /system or /system_root).
+# Confirm which nvram file your W8 uses (nvram.txt_c0_plus or nvram.txt_murata_c0_plus).
 ```
 
 Your network: `drop/wifi/network.txt` with the network's name on the first
