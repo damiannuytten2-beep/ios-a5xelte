@@ -133,7 +133,7 @@ typedef GLDEBUGPROC GLDEBUGPROCKHR;
 #define GL_SYNC_FLUSH_COMMANDS_BIT      0x00000001
 
 #define VBLUR_LEVELS    8               /* levels of a blur whose radius varies, the picture itself included */
-#define VBLUR_CHAINS    6               /* ... such blurs kept track of at a time */
+#define VBLUR_CHAINS    32              /* ... such blurs kept track of at a time (Today widgets, App Library folders) */
 
 struct eagl;
 static int eagl_tracing;                /* this frame's calls are written down (boot-arg gltrace=FIRST-LAST) */
@@ -1996,6 +1996,12 @@ hakios_gl_ios18_functions(void)
 	memcpy(hakios_functions, ios18, sizeof(hakios_functions));
 }
 
+/*
+ * Galaxy S7 port (from Evsio0n/instantnoodle-xnu, 2026-11-28 App Library fix): s may have alpha under one (App Library
+ * pods ~0.44, Today view materials). mix(behind, s, layer.a) made the result's alpha mix(behind.a, s.a, layer.a), so
+ * the wallpaper behind vanished and the layer came out flat (grey/black). Source-over: s * layer.a + behind *
+ * (1 - s.a * layer.a). The same formula is in vibrant_copy_fragment and group_over_fragment.
+ */
 static const char vibrant_fragment[] =
     "#version 300 es\n"
     "#extension GL_EXT_shader_framebuffer_fetch : require\n"
@@ -2011,7 +2017,7 @@ static const char vibrant_fragment[] =
     "  s = s.r * colours[0] + s.g * colours[1] + s.b * colours[2] + s.a * colours[3] + colours[4];\n"
     "  s.a = clamp(s.a, 0., 1.);\n"
     "  s.rgb = clamp(s.rgb * s.a, 0., 1.);\n"
-    "  result = mix(behind, s, layer.a);\n"
+    "  result = s * layer.a + behind * (1. - s.a * layer.a);\n"
     "}\n";
 /*
  * Galaxy S7 port: with boot-arg glfetch=0, which keeps EXT_shader_framebuffer_fetch from CoreAnimation,
@@ -2036,7 +2042,7 @@ static const char vibrant_copy_fragment[] =
     "  s = s.r * colours[0] + s.g * colours[1] + s.b * colours[2] + s.a * colours[3] + colours[4];\n"
     "  s.a = clamp(s.a, 0., 1.);\n"
     "  s.rgb = clamp(s.rgb * s.a, 0., 1.);\n"
-    "  result = mix(behind, s, layer.a);\n"
+    "  result = s * layer.a + behind * (1. - s.a * layer.a);\n"
     "}\n";
 static const char masking_fragment[] =
     "#version 300 es\n"
@@ -2429,10 +2435,14 @@ static struct vblur_chain *
 vblur_chain_of(struct eagl *e, GLuint picture, bool make)
 {
 	struct vblur_chain *oldest = &e->chains[0];
+	struct vblur_chain *unused = NULL;
 
 	for (unsigned i = 0; i < VBLUR_CHAINS; i++) {
 		if (e->chains[i].picture == picture && picture != 0) {
 			return &e->chains[i];
+		}
+		if (e->chains[i].picture == 0 && unused == NULL) {
+			unused = &e->chains[i];
 		}
 		if (e->chains[i].used < oldest->used) {
 			oldest = &e->chains[i];
@@ -2442,6 +2452,9 @@ vblur_chain_of(struct eagl *e, GLuint picture, bool make)
 		return NULL;
 	}
 	/* (the one least lately used gives its textures up; they are made again at the sizes wanted) */
+	if (unused != NULL) {
+		oldest = unused;
+	}
 	oldest->picture = picture;
 	oldest->made = 0;
 	oldest->width = oldest->height = 0;
@@ -2946,7 +2959,7 @@ static const char group_over_fragment[] =
     "  s = s.r * colours[0] + s.g * colours[1] + s.b * colours[2] + s.a * colours[3] + colours[4];\n"
     "  s.a = clamp(s.a, 0., 1.);\n"
     "  s.rgb = clamp(s.rgb * s.a, 0., 1.);\n"
-    "  result = mix(behind, s, layer.a);\n"
+    "  result = s * layer.a + behind * (1. - s.a * layer.a);\n"
     "}\n";
 static const char group_flat_fragment[] =
     "#version 300 es\n"
@@ -3399,9 +3412,14 @@ plain_draw_begin(struct eagl *e, GLint enabled[4])
 		return true;
 	}
 	if (vblur_on && e->bound[0] != 0 && e->bound[1] != 0 && function == FUNCTION_VARIABLE_BLUR && function_given[function] >= 2) {
+		static unsigned told_chain;
 		struct vblur_chain *chain = vblur_chain_of(e, e->bound[0], false);
 
-		if (chain != NULL && chain->made > 0 && vblur_draw_begin(e, chain, enabled)) {
+		if (chain == NULL || chain->made <= 0) {
+			if (told_chain++ < 8) {
+				say("hakios-gl: vrb for texture %u: %s\n", e->bound[0], chain == NULL ? "no blur chain" : "no blur level made yet");
+			}
+		} else if (vblur_draw_begin(e, chain, enabled)) {
 			census_draw(e, function, CENSUS_VBLUR);
 			return true;
 		}

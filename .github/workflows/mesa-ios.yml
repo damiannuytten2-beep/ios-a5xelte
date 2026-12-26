@@ -7,6 +7,10 @@ name: mesa-ios
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: GitHub runner image (empty = macos-15-intel)
+        default: ""
   push:
     branches: [herolte]
     paths:
@@ -19,7 +23,7 @@ on:
 jobs:
   build:
     # Intel runners: macos-14 (arm64) jobs went unacquired for hours (Oct 2026); any Xcode cross-builds this.
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4

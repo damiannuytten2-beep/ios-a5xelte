@@ -618,14 +618,14 @@ copy_plugin_file(const char *what, const char *from, const char *to, mode_t mode
  * that file, under its name (the .ca packages name their assets by file name; ImageIO knows a PNG by its first bytes).
  * Only files under /Library/Wallpaper/ that already exist, and only when the size differs (once).
  */
-static void
+static unsigned
 install_wallpaper_pictures(void)
 {
    FILE *list = fopen(DROP_DIR "walls/list", "r");
    char line[1024];
    unsigned put = 0, same = 0, refused = 0;
    if (!list)
-      return;
+      return 0;
    while (fgets(line, sizeof(line), list)) {
       line[strcspn(line, "\r\n")] = 0;
       char *path = strchr(line, ' ');
@@ -665,6 +665,7 @@ install_wallpaper_pictures(void)
    }
    fclose(list);
    herodrm_log("hero-run: wallpaper pictures as PNG: %u put, %u already there, %u refused", put, same, refused);
+   return put;
 }
 
 static void
@@ -973,6 +974,90 @@ kill_by_name(const char *name, int sig)
    return killed;
 }
 
+/*
+ * Poster snapshot caches (Galaxy S7 port, 2026-12-26, not yet tested on the phone): PosterBoard keeps each gallery
+ * poster's snapshots in PRBPosterExtensionDataStore/.../scratch/SnapshotCache.cachedb and reuses them across boots.
+ * A snapshot taken with the old format/code stays "valid", so a black tile is never captured again. As in ios-hyper's
+ * components/wallpaper/gallery-tiles-reset.sh, every such cache is moved aside (never deleted: <name>.before-herolte1);
+ * PosterBoard then captures new tiles on demand. The app containers are looked at too. Once, marker postercache.gone.
+ */
+#define SNAPSHOT_CACHE "SnapshotCache.cachedb"
+#define SNAPSHOT_SUFFIX ".before-herolte1"
+
+static unsigned
+move_snapshot_caches(const char *dir, unsigned depth, unsigned *failed)
+{
+   unsigned moved = 0;
+   DIR *d;
+   struct dirent *e;
+   struct stat st;
+   if (depth > 12 || (d = opendir(dir)) == NULL)
+      return 0;
+   while ((e = readdir(d)) != NULL) {
+      char path[1024], aside[1100];
+      if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0)
+         continue;
+      if (snprintf(path, sizeof(path), "%s/%s", dir, e->d_name) >= (int)sizeof(path) || lstat(path, &st) != 0 ||
+          !S_ISDIR(st.st_mode))
+         continue;
+      if (strcmp(e->d_name, SNAPSHOT_CACHE) != 0) {
+         moved += move_snapshot_caches(path, depth + 1, failed);
+         continue;
+      }
+      int ok = 0;
+      for (unsigned n = 1; n < 10 && !ok; n++) {
+         if (n == 1)
+            snprintf(aside, sizeof(aside), "%s%s", path, SNAPSHOT_SUFFIX);
+         else
+            snprintf(aside, sizeof(aside), "%s%s.%u", path, SNAPSHOT_SUFFIX, n);
+         if (access(aside, F_OK) != 0 && rename(path, aside) == 0)
+            ok = 1;
+      }
+      if (ok)
+         moved++;
+      else
+         (*failed)++;
+   }
+   closedir(d);
+   return moved;
+}
+
+static void
+move_poster_snapshot_caches_once(void)
+{
+   const char *marker = DROP_DIR "postercache.gone";
+   const char *root = "/private/var/mobile/Library/Application Support/PRBPosterExtensionDataStore";
+   const char *containers = "/private/var/mobile/Containers/Data/Application";
+   unsigned moved = 0, failed = 0, bases = 0;
+   struct stat st;
+   if (access(marker, F_OK) == 0)
+      return;
+   if (stat(root, &st) == 0 && S_ISDIR(st.st_mode)) {
+      bases++;
+      moved += move_snapshot_caches(root, 0, &failed);
+   }
+   DIR *apps = opendir(containers);
+   struct dirent *e;
+   while (apps && (e = readdir(apps)) != NULL) {
+      char base[1024];
+      if (e->d_name[0] == '.')
+         continue;
+      if (snprintf(base, sizeof(base), "%s/%s/Library/Application Support/PRBPosterExtensionDataStore", containers, e->d_name) >=
+          (int)sizeof(base))
+         continue;
+      if (stat(base, &st) == 0 && S_ISDIR(st.st_mode)) {
+         bases++;
+         moved += move_snapshot_caches(base, 0, &failed);
+      }
+   }
+   if (apps)
+      closedir(apps);
+   herodrm_log("hero-run: poster snapshot caches moved aside: %u moved, %u failed (in %u stores)", moved, failed, bases);
+   if (moved > 0)
+      herodrm_log("hero-run: PosterBoard stopped for new tiles: %d", kill_by_name("PosterBoard", SIGKILL));
+   close(open(marker, O_WRONLY | O_CREAT, 0644));
+}
+
 /* MobileGestalt's CacheExtra: the key is base64(MD5("MGCopyAnswer" + name)) cut to 22 characters (as the Note FE bot) */
 static void
 mg_cache_set(const char *name, CFTypeRef value)
@@ -1252,8 +1337,11 @@ main(int main_argc, char **main_argv)
    remove_listed_apps();
    remove_ls_db_once();
    remove_mg_cache_once();
-   install_wallpaper_pictures();
+   unsigned walls_put = install_wallpaper_pictures();
    wallpapers_for_this_screen();
+   if (walls_put > 0)
+      herodrm_log("hero-run: wallpapers changed this boot: %u put", walls_put);
+   move_poster_snapshot_caches_once();
    migration_restore();
    disable_refused_jobs();
    census_fd = open(DROP_DIR "census.out", O_RDWR | O_CREAT | O_TRUNC, 0644);

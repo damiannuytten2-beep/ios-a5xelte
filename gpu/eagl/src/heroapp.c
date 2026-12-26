@@ -165,6 +165,201 @@ preview_for_view(id self, SEL command, id view)
 #include <pthread.h>
 #include <unistd.h>
 
+/*
+ * Wallpaper gallery (Galaxy S7 port, 2026-12-26, not yet tested on the phone): poster snapshots are written through
+ * ImageIO as HEIC. This phone has no HEVC encoder, so the write fails and the gallery tiles stay empty/black. As in
+ * ios-hyper's components/wallpaper/inject_heicpng.c (MIT), an image destination asked for as HEIC or HEIF is made a
+ * PNG one instead. The file holds PNG; readers that do not name a type read it (bigger files, same pixels).
+ */
+extern CGImageDestinationRef CGImageDestinationCreateWithURL(CFURLRef url, CFStringRef type, size_t count, CFDictionaryRef options);
+extern CGImageDestinationRef CGImageDestinationCreateWithData(CFMutableDataRef data, CFStringRef type, size_t count, CFDictionaryRef options);
+extern CGImageDestinationRef CGImageDestinationCreateWithDataConsumer(CGDataConsumerRef consumer, CFStringRef type, size_t count, CFDictionaryRef options);
+
+static CFStringRef
+heic_as_png(CFStringRef type, const char *how)
+{
+   static unsigned told;
+   if (type == NULL || CFGetTypeID(type) != CFStringGetTypeID())
+      return type;
+   if (CFStringCompare(type, CFSTR("public.heic"), kCFCompareCaseInsensitive) == kCFCompareEqualTo ||
+       CFStringCompare(type, CFSTR("public.heif"), kCFCompareCaseInsensitive) == kCFCompareEqualTo) {
+      if (told++ < 24)
+         herodrm_log("%s: image %s asked as HEIC: written as PNG (no HEVC encoder)", getprogname(), how);
+      return CFSTR("public.png");
+   }
+   return type;
+}
+
+static CGImageDestinationRef
+heic_create_url(CFURLRef url, CFStringRef type, size_t count, CFDictionaryRef options)
+{
+   return CGImageDestinationCreateWithURL(url, heic_as_png(type, "file"), count, options);
+}
+
+static CGImageDestinationRef
+heic_create_data(CFMutableDataRef data, CFStringRef type, size_t count, CFDictionaryRef options)
+{
+   return CGImageDestinationCreateWithData(data, heic_as_png(type, "in memory"), count, options);
+}
+
+static CGImageDestinationRef
+heic_create_consumer(CGDataConsumerRef consumer, CFStringRef type, size_t count, CFDictionaryRef options)
+{
+   return CGImageDestinationCreateWithDataConsumer(consumer, heic_as_png(type, "stream"), count, options);
+}
+
+__attribute__((used)) static const struct {
+   const void *replacement;
+   const void *replaced;
+} heic_interposers[] __attribute__((section("__DATA,__interpose"))) = {
+   { (const void *)heic_create_url, (const void *)CGImageDestinationCreateWithURL },
+   { (const void *)heic_create_data, (const void *)CGImageDestinationCreateWithData },
+   { (const void *)heic_create_consumer, (const void *)CGImageDestinationCreateWithDataConsumer },
+};
+
+/*
+ * The poster snapshot format (PUIImageOnDiskFormat in PosterUIFoundation): its default must be PNG, not HEIC/ASTC, so
+ * writer and reader agree in PosterBoard, SpringBoard, Settings and the poster extensions (as ios-hyper's
+ * inject_snapformat.c, after iDroid). It is changed only where the methods have the expected types; otherwise it is
+ * left alone and said so.
+ */
+static bool
+types_are(Method m, const char *want)
+{
+   const char *t = m ? method_getTypeEncoding(m) : NULL;
+   char out[64];
+   size_t n = 0;
+   if (t == NULL)
+      return false;
+   for (; *t && n + 1 < sizeof(out); t++) {
+      if ((*t < '0' || *t > '9') && strchr("rnNoORV", *t) == NULL)
+         out[n++] = *t;
+   }
+   out[n] = 0;
+   return strcmp(out, want) == 0;
+}
+
+static id (*png_original)(id, SEL);
+
+static id
+png_instead(id self, SEL command)
+{
+   static unsigned told;
+   (void)command;
+   if (told++ == 0)
+      herodrm_log("%s: PUIImageOnDiskFormat default is PNG", getprogname());
+   return png_original(self, sel_registerName("png"));
+}
+
+static id
+png_type_identifier(id self, SEL command)
+{
+   (void)self;
+   (void)command;
+   return (id)CFSTR("public.png");
+}
+
+static void
+install_poster_png_format(void)
+{
+   static bool tried;
+   const char *name = getprogname();
+   Class cls;
+   Method m, png;
+   unsigned replaced = 0;
+   if (tried || (!strstr(name, "Poster") && strcmp(name, "SpringBoard") != 0 && strcmp(name, "Preferences") != 0))
+      return;
+   tried = true;
+   void *fw = dlopen("/System/Library/PrivateFrameworks/PosterUIFoundation.framework/PosterUIFoundation", RTLD_LAZY);
+   cls = objc_getClass("PUIImageOnDiskFormat");
+   if (cls == Nil) {
+      herodrm_log("%s: PUIImageOnDiskFormat not found (PosterUIFoundation %s)", name, fw ? "loaded" : "not loaded");
+      return;
+   }
+   png = class_getClassMethod(cls, sel_registerName("png"));
+   m = class_getClassMethod(cls, sel_registerName("defaultFormat"));
+   if (m != NULL && png != NULL && types_are(m, "@@:") && types_are(png, "@@:")) {
+      png_original = (id (*)(id, SEL))method_getImplementation(png);
+      method_setImplementation(m, (IMP)png_instead);
+      replaced++;
+   }
+   m = class_getInstanceMethod(cls, sel_registerName("typeIdentifier"));
+   if (m != NULL && types_are(m, "@@:")) {
+      method_setImplementation(m, (IMP)png_type_identifier);
+      replaced++;
+   }
+   herodrm_log("%s: poster snapshot format as PNG: %u method(s) replaced%s", name, replaced,
+      replaced ? "" : " (methods not as expected)");
+}
+
+/*
+ * PosterBoard's gallery cache is kept in /private/var across boots: black tiles made before a fix stay valid and no new
+ * capture runs. Its cache URL gets a suffix, which gives a fresh empty folder; the old one stays where it is (as
+ * ios-hyper's inject_snapformat.c). The snapshot bundles themselves are moved aside by hero-run.
+ */
+#define GALLERY_CACHE_SUFFIX "-herolte-png1"
+static id (*gallery_cache_role_original)(id, SEL, id, id);
+static id (*gallery_cache_base_original)(id, SEL, id);
+
+static id
+fresh_gallery_cache(id url)
+{
+   static unsigned told;
+   if (url == nil)
+      return url;
+   id last = ((id (*)(id, SEL))objc_msgSend)(url, sel_registerName("lastPathComponent"));
+   if (last == nil || CFStringHasSuffix((CFStringRef)last, CFSTR(GALLERY_CACHE_SUFFIX)))
+      return url;
+   id parent = ((id (*)(id, SEL))objc_msgSend)(url, sel_registerName("URLByDeletingLastPathComponent"));
+   id fresh = ((id (*)(id, SEL, id))objc_msgSend)(last, sel_registerName("stringByAppendingString:"),
+      (id)CFSTR(GALLERY_CACHE_SUFFIX));
+   id out = parent && fresh ? ((id (*)(id, SEL, id))objc_msgSend)(parent, sel_registerName("URLByAppendingPathComponent:"),
+      fresh) : nil;
+   if (out == nil)
+      return url;
+   if (told++ < 4) {
+      id path = ((id (*)(id, SEL))objc_msgSend)(out, sel_registerName("path"));
+      herodrm_log("PosterBoard: gallery cache moved to a fresh folder: %s", path ? text_of(path) : "?");
+   }
+   return out;
+}
+
+static id
+gallery_cache_role(id self, SEL command, id role, id base)
+{
+   return fresh_gallery_cache(gallery_cache_role_original(self, command, role, base));
+}
+
+static id
+gallery_cache_base(id self, SEL command, id base)
+{
+   return fresh_gallery_cache(gallery_cache_base_original(self, command, base));
+}
+
+static void
+install_poster_gallery_cache(void)
+{
+   static bool tried;
+   Class cls;
+   Method m;
+   if (tried || strcmp(getprogname(), "PosterBoard") != 0)
+      return;
+   tried = true;
+   cls = objc_getClass("PBFPosterExtensionDataStore");
+   if (cls == Nil) {
+      herodrm_log("PosterBoard: PBFPosterExtensionDataStore not found; gallery cache left as it is");
+      return;
+   }
+   m = class_getClassMethod(cls, sel_registerName("galleryCacheURLForRole:baseURL:"));
+   if (m != NULL && types_are(m, "@@:@@"))
+      gallery_cache_role_original = (id (*)(id, SEL, id, id))method_setImplementation(m, (IMP)gallery_cache_role);
+   m = class_getClassMethod(cls, sel_registerName("galleryCacheURLForBaseURL:"));
+   if (m != NULL && types_are(m, "@@:@"))
+      gallery_cache_base_original = (id (*)(id, SEL, id))method_setImplementation(m, (IMP)gallery_cache_base);
+   herodrm_log("PosterBoard: gallery cache: role %d, base %d", gallery_cache_role_original != NULL,
+      gallery_cache_base_original != NULL);
+}
+
 #define CLOWNFISH_HEIC "/Library/Wallpaper/Collections/Clownfish~iphone.wallpaperCollection/Wallpapers/" \
    "7420.Clownfish-375w-812h@3x~iphone.wallpaper/7420.Clownfish_Background-375w-812h@3x~iphone.ca/assets/Background.HEIC"
 
@@ -273,8 +468,10 @@ install(void)
       if (pthread_create(&census, NULL, heic_census_thread, NULL) == 0)
          pthread_detach(census);
    }
+   install_poster_png_format();
    if (strcmp(getprogname(), "PosterBoard") == 0) {
       dlopen("/System/Library/PrivateFrameworks/PosterBoard.framework/PosterBoard", RTLD_LAZY);
+      install_poster_gallery_cache();
       Method preview = class_getInstanceMethod(objc_getClass("PBFHomeScreenPreviewImageBuilder"), sel_registerName("_imageForView:"));
       if (preview != NULL) {
          method_setImplementation(preview, (IMP)preview_for_view);
